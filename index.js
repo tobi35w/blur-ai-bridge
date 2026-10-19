@@ -17,16 +17,21 @@ import {
     tierFromScore,
     xpFromTier
 } from "./prompts/judgeRules.mjs";
-import { buildCharacterPrompt } from "./buildCharacterPrompt.js";
 import { safeParseModelJson } from "./lib/modelParsing.js";
 import { lastUserText, moderateMessage } from "./lib/moderation.js";
 import { createSupabaseBridgeClient } from "./lib/supabase.js";
-import { normalizeTranscript, toGroqMessages } from "./lib/transcript.js";
+import { normalizeTranscript } from "./lib/transcript.js";
 import { registerJudgeRoute } from "./routes/judgeRoute.js";
+import { buildRoleplayMessages, loadRoleplayCatalog, roleplayConfig } from "./lib/roleplay.js";
+import { buildGroqRequest, DEFAULT_GROQ_MODEL } from "./lib/groqRequest.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, ".env") });
+const roleplaySettings = roleplayConfig();
+const roleplayCatalog = roleplaySettings.retrievalEnabled
+  ? loadRoleplayCatalog(roleplaySettings.catalogPath ? path.resolve(__dirname, roleplaySettings.catalogPath) : "")
+  : null;
 
 function parsePositiveInt(value, fallback) {
   const n = Number(value);
@@ -62,8 +67,8 @@ app.use((req, res, next) => {
 
 const PORT = process.env.PORT || 8787;
 const DEFAULT_GROQ_BASE_URL = process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1";
-const DEFAULT_GROQ_CHAT_MODEL = process.env.GROQ_MODEL_CHAT || "llama-3.3-70b-versatile";
-const DEFAULT_GROQ_JUDGE_MODEL = process.env.GROQ_MODEL_JUDGE || "llama-3.3-70b-versatile";
+const DEFAULT_GROQ_CHAT_MODEL = process.env.GROQ_MODEL_CHAT || DEFAULT_GROQ_MODEL;
+const DEFAULT_GROQ_JUDGE_MODEL = process.env.GROQ_MODEL_JUDGE || DEFAULT_GROQ_MODEL;
 const JUDGE_RULES_ENABLED = String(process.env.JUDGE_RULES_ENABLED ?? "true").toLowerCase() !== "false";
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || "";
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || "";
@@ -369,17 +374,7 @@ async function groqChatCompletions({
   const apiKey = getGroqKey();
   const merged = mergedOptions(options);
 
-  const body = {
-    model,
-    messages,
-    temperature: merged.temperature ?? 0.7,
-    top_p: merged.top_p ?? 0.9,
-    max_tokens: merged.num_predict ?? 220,
-    stream
-  };
-  if (responseFormat && !stream) {
-    body.response_format = responseFormat;
-  }
+  const body = buildGroqRequest({ model, messages, options: merged, stream, responseFormat });
 
   return fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
@@ -680,10 +675,6 @@ async function callJudgeLLM({ scenario, character, messages, userProfile }) {
 
     throw lastError || new Error("Judge model failed after retries");
   });
-}
-
-function chatSystemPrompt({ scenario, character, difficultyCtx, userProfile }) {
-  return buildCharacterPrompt(character, scenario, { ...(difficultyCtx || {}), userProfile });
 }
 
 function must(v, msg) {
@@ -1847,12 +1838,11 @@ app.post("/api/chat", async (req, res) => {
     }
 
     const merged = mergedOptions(options);
-    const payloadMessages = raw
-      ? toGroqMessages(messages ?? [])
-      : toGroqMessages([
-          { role: "system", content: chatSystemPrompt({ scenario, character, difficultyCtx, userProfile }) },
-          ...(messages ?? [])
-        ]);
+    const payloadMessages = buildRoleplayMessages(
+      { scenario, character, difficultyCtx, userProfile, messages: messages ?? [], raw },
+      roleplaySettings,
+      roleplayCatalog
+    );
     const responseFormat = toGroqResponseFormat(format);
     const selectedModel = typeof model === "string" && model.trim() ? model.trim() : DEFAULT_GROQ_CHAT_MODEL;
 
@@ -1965,10 +1955,11 @@ app.post("/reply", async (req, res) => {
       return res.json({ text: modResult.softReply, _moderated: true });
     }
 
-    const payloadMessages = toGroqMessages([
-      { role: "system", content: chatSystemPrompt({ scenario, character, difficultyCtx, userProfile }) },
-      ...(messages ?? [])
-    ]);
+    const payloadMessages = buildRoleplayMessages(
+      { scenario, character, difficultyCtx, userProfile, messages: messages ?? [] },
+      roleplaySettings,
+      roleplayCatalog
+    );
 
     const response = await withLlmCapacity("reply", () =>
       groqChatCompletions({
