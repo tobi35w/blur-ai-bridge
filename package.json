@@ -3,11 +3,17 @@
   "version": "1.0.0",
   "type": "module",
   "main": "index.js",
-  "scripts": { "dev": "node index.js" },
+  "scripts": {
+    "dev": "node --import ./instrument.js index.js",
+    "start": "node --import ./instrument.js index.js"
+  },
+  "engines": {
+    "node": "24.x"
+  },
   "dependencies": {
-    "express": "^4.19.2",
+    "@sentry/node": "^11.27.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
-    "@google/generative-ai": "^0.24.1"
+    "express": "^4.19.2"
   }
 }

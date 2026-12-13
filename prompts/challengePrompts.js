@@ -1,86 +1,14 @@
-export function buildGenerateChallengesPrompt({
-  profile = {},
-  weakSpots = [],
-  recentSessions = [],
-}) {
-  const safeWeakSpots = Array.isArray(weakSpots) ? weakSpots.slice(0, 4) : []
-  const safeSessions = Array.isArray(recentSessions) ? recentSessions.slice(0, 6) : []
-
-  const sessionSummary = safeSessions
-    .map((session, index) => {
-      const categories =
-        session?.judge_categories && typeof session.judge_categories === 'object'
-          ? Object.entries(session.judge_categories)
-              .map(([key, value]) => `${key}:${value}`)
-              .join(', ')
-          : 'none'
-
-      return [
-        `Session ${index + 1}`,
-        `scenario=${session?.scenario_title || 'Unknown'}`,
-        `tier=${session?.tier || 'N/A'}`,
-        `score=${session?.score ?? 'N/A'}`,
-        `categories=${categories}`,
-      ].join(' | ')
-    })
-    .join('\n')
-
-  const weakSpotSummary = safeWeakSpots.length
-    ? safeWeakSpots
-        .map(
-          (spot) =>
-            `${spot?.tag || 'Unknown'}: ${spot?.description || 'No description'} (${spot?.sessions_detected || 0} sessions)`,
-        )
-        .join('\n')
-    : 'none'
-
-  return `
-You are generating social-skills practice challenges for a BLUR user.
-
-Goal:
-- Return exactly 3 daily challenges and exactly 1 weekly challenge.
-- Challenges should be specific, achievable, and tied to the user's weak spots or recent performance patterns.
-- Keep them practical and behavior-based, not vague self-help advice.
-- Daily challenges should be small enough to attempt today.
-- Weekly challenge should be broader and slightly harder.
-
-User profile:
-- Rank: ${profile?.rank || 'Unknown'}
-- Level: ${profile?.level ?? 'Unknown'}
-
-Weak spots:
-${weakSpotSummary}
-
-Recent sessions:
-${sessionSummary || 'none'}
-
-Rules:
-- Each challenge must include:
-  - title: short and clear
-  - description: one or two sentences max
-  - difficulty: Easy | Medium | Hard
-  - category: one of confidence, clarity, composure, social_calibration, consistency
-- Avoid duplicates or overlapping phrasing.
-- If weak spots are missing, infer from recent sessions.
-- Do not mention BLUR, AI, or the database.
-
-Return ONLY valid JSON with this exact shape:
-{
-  "daily": [
-    {
-      "title": "string",
-      "description": "string",
-      "difficulty": "Easy" | "Medium" | "Hard",
-      "category": "confidence" | "clarity" | "composure" | "social_calibration" | "consistency"
-    }
-  ],
-  "weekly": [
-    {
-      "title": "string",
-      "description": "string",
-      "difficulty": "Easy" | "Medium" | "Hard",
-      "category": "confidence" | "clarity" | "composure" | "social_calibration" | "consistency"
-    }
-  ]
-}`.trim()
+import { DATA_BOUNDARY_RULES, PROMPT_VERSION, dataBlock } from './promptContext.js'
+export function buildChallengeSystemPrompt() {
+  return `BLUR PRACTICE CHALLENGES / ${PROMPT_VERSION}
+Select attainable practice goals from the supplied template library.
+${DATA_BOUNDARY_RULES}
+Fill only the listed missing slots. Preserve every existing challenge and its progress.
+Use a real template_code for the correct period, with target and xp_reward inside its specified integer ranges. Do not invent goal types, outcomes, rewards, requirements, or expiry dates.
+Daily goals must use distinct types; new_scenario and scenario_variety overlap and count as one type. Never repeat a template within a period. Use new_scenario only when the data confirms an unseen scenario is available.
+Start conservatively when history is sparse. A streak alone does not prove skill or readiness for harder tasks. Use only verified patterns; never invent a weakness. Goals measure app activity, not a diagnosis or guaranteed real-world improvement.
+Return only JSON: {"daily":[{"template_code":"...","target":1,"xp_reward":30}],"weekly":[{"template_code":"...","target":3,"xp_reward":80}]}.
+Choose enough valid items for the missing slots. The service owns titles, descriptions, types and expiration.`
 }
+export const buildGenerateChallengesPrompt = buildChallengeSystemPrompt
+export const buildChallengeInput = input => dataBlock('CHALLENGE INPUT', input)

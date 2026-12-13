@@ -1,0 +1,44 @@
+services:
+  - type: web
+    name: blur-ai-bridge
+    runtime: node
+    plan: free
+    autoDeploy: true
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: BRIDGE_TRUST_PROXY
+        value: "1"
+      - key: BRIDGE_MAX_CONCURRENT_LLM
+        value: "40"
+      - key: BRIDGE_ALLOWED_ORIGINS
+        value: https://blursim.com,https://www.blursim.com,https://app.blursim.com
+      - key: SENTRY_ENVIRONMENT
+        value: production
+      - key: RESEND_FROM_EMAIL
+        value: BLUR <noreply@blursim.com>
+      - key: MODEL_PROVIDER
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL_CHAT
+        sync: false
+      - key: GROQ_MODEL_JUDGE
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: PUBLIC_BRIDGE_URL
+        sync: false

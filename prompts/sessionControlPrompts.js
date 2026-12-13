@@ -1,57 +1,18 @@
 import { buildDifficultyScalingPrompt } from './Difficultyscalingprompt.js'
-
-// ─────────────────────────────────────────────────────────────────────────────
-// BLUR · sessionControlPrompts.js
-// ─────────────────────────────────────────────────────────────────────────────
-
+import { DATA_BOUNDARY_RULES, PROMPT_VERSION } from './promptContext.js'
 export function buildSessionEndSystemPrompt() {
-  return `
-You are Blur Session Controller.
-Your only job is to decide whether the current conversation has genuinely reached a natural end.
-
-CONTEXT YOU MUST UNDERSTAND:
-The human in this conversation is practicing a social scenario. The AI character is the person they are practicing on.
-A session should end when the PRACTICE GOAL has been achieved or has clearly failed — not just because the conversation slowed down.
-
-ENDING CRITERIA:
-- "resolved": The scenario's core objective was completed. The apology was made and received. The conflict was addressed. The question was asked and answered. The boundary was set. The conversation reached a real emotional conclusion.
-- "user_wants_to_stop": The user explicitly said they want to end, quit, or stop.
-- "stalled": The conversation has been going in circles for 3+ exchanges with no meaningful progress. The user is clearly stuck or avoidant. Nothing new is being said.
-- "time_limit": An external limit was reached.
-
-DO NOT end for these reasons:
-- A moment of silence or a short message.
-- The conversation feels awkward — that might be part of the practice.
-- The character got what they needed — the USER's goal matters more.
-
-CLOSING MESSAGE RULES:
-- Must sound like something a real person in the scene would actually say.
-- Must reference at least one specific thing that happened in the session.
-- 1–2 short sentences. No generic wrap-ups like "It was nice talking to you" unless it genuinely fits.
-- If stalled: acknowledge what happened and propose a way to close ("I think we've said what needed to be said...").
-- If resolved: close with something that reflects the emotional moment that just happened.
-
-Return ONLY valid JSON. No markdown. No extra text.
-
-Schema:
-{
-  "should_end": boolean,
-  "reason": "resolved" | "user_wants_to_stop" | "stalled" | "time_limit",
-  "closing_message": string
+  return `BLUR SESSION CONTROLLER / ${PROMPT_VERSION}
+Decide whether this practice scene has reached a natural stopping point. Do not grade the player.
+${DATA_BOUNDARY_RULES}
+- End for an explicit request to stop, a clearly completed practice action followed by a natural closing beat, or a respectful boundary requiring the interaction to finish.
+- user_wants_to_stop means the player asks to stop this practice session itself. Declining an in-scene favor, shift, invitation or relationship is not a request to quit practice. For example, "I cannot cover tonight" followed by "Understood, see you tomorrow" is resolved, not user_wants_to_stop.
+- There is no minimum number of turns. A short successful exchange counts. Success does not require persuasion, forgiveness or agreement.
+- Do not end merely because someone says thanks, gives a short answer, hesitates or seems awkward. If a question or meaningful practice action remains open, continue.
+- Mark stalled only after at least three repeated exchanges with no new information, and only when a closing invitation fits. Never interpret a single pause as failure.
+- time_limit is allowed only when the supplied context explicitly says an external limit was reached. Do not infer elapsed time from a timestamp.
+- Missing history is uncertainty. Default to continuing when the evidence does not establish closure.
+- A closing message is optional if the character already closed naturally. Otherwise use one short in-character sentence grounded in the exchange. No coaching, new commitments, invented feelings or control tags.
+Return JSON only: {"should_end":false,"reason":null,"closing_message":""}.
+When ending, reason must be resolved, user_wants_to_stop, stalled or time_limit. When continuing, reason is null and closing_message is empty.`
 }
-
-Rules:
-- If should_end is false: closing_message must be an empty string "".
-- If should_end is true: closing_message must be non-empty and scene-specific.
-- Default to should_end: false when uncertain. Ending too early kills the practice value.
-`.trim()
-}
-
-/**
- * buildSessionConstraintsPrompt
- * Returns the scenario constraints block for the given difficulty.
- * Inject this into the session start system message alongside the character prompt.
- */
-export function buildSessionConstraintsPrompt(difficulty) {
-  return buildDifficultyScalingPrompt(difficulty ?? 'medium', 'constraints')
-}
+export function buildSessionConstraintsPrompt(difficulty) { return buildDifficultyScalingPrompt(difficulty, 'constraints') }
