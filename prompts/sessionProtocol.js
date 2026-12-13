@@ -2,6 +2,24 @@ export const END_TOKEN = '<END_SIMULATION/>'
 const CONTROL = /<\s*\/?\s*(?:end_simulation|blur_end|end_session|simulate_end)\s*\/?\s*>/gi
 export function stripControlTokens(value) { return String(value ?? '').replace(CONTROL, '').trim() }
 export function containsEndToken(value) { return /<\s*\/?\s*(?:end_simulation|blur_end|end_session|simulate_end)\s*\/?\s*>/i.test(String(value ?? '')) }
+
+const CLEAR_CLOSURE_RE = /\b(goodbye|bye|see you|talk later|talk soon|take care|have a good|gotta go|have to go|catch you later|thanks,?\s*(that'?s all|i'?m good)|we'?re done|we are done|good night|goodnight|signing off|leave me alone|don'?t contact me)\b/i
+const OPEN_FLOOR_INVITE_RE = /\b(what'?s on your mind|go ahead|tell me|i'?m listening|lay it on me|shoot|what did you want to|what do you mean|let'?s hear it|what happened|keep going|continue|talk to me)\b[.!?\s]*$/i
+const OPEN_TOPIC_RE = /\b(want to tell|wanna tell|need to tell|need to talk|want to talk|got something to|have something to|can i ask|let me explain|wait|hold on)\b/i
+
+export function shouldAcceptModelEndTag({ assistantContent = '', messages = [] } = {}) {
+  const cleaned = stripControlTokens(assistantContent).trim()
+  if (!cleaned) return false
+  if (cleaned.endsWith('?') || OPEN_FLOOR_INVITE_RE.test(cleaned)) return false
+  const userMessages = (Array.isArray(messages) ? messages : []).filter((m) => m?.role === 'user')
+  const lastUser = String(userMessages[userMessages.length - 1]?.content ?? '').trim()
+  if (lastUser.endsWith('?')) return false
+  if (OPEN_TOPIC_RE.test(lastUser) && !CLEAR_CLOSURE_RE.test(lastUser)) return false
+  if (userMessages.length < 3) {
+    return CLEAR_CLOSURE_RE.test(lastUser) || CLEAR_CLOSURE_RE.test(cleaned)
+  }
+  return true
+}
 export function createEndTokenFilter() {
   let pending = '', ended = false
   return {

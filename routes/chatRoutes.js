@@ -6,6 +6,7 @@ import {
 } from '../lib/replyGrounding.js'
 import {
   containsEndToken,
+  shouldAcceptModelEndTag,
   stripControlTokens,
   createEndTokenFilter,
   createSseDecoder,
@@ -67,7 +68,14 @@ export function registerChatRoutes(
           !opening &&
           body.messages.filter((message) => message.role === 'user').length >=
             (body.turn_limit ?? 30)
-        const ended = Boolean(metadata.ended || stopped || capped)
+        const modelEnded =
+          Boolean(metadata.ended) &&
+          !opening &&
+          shouldAcceptModelEndTag({
+            assistantContent: content,
+            messages: body.messages,
+          })
+        const ended = Boolean(modelEnded || stopped || capped)
         const completionReason = stopped
           ? 'user_wants_to_stop'
           : capped
