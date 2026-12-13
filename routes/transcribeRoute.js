@@ -31,13 +31,23 @@ function sendTranscribeError(res, error, fallback) {
 
 export function registerTranscribeRoute(
   app,
-  { transcribeAudio, issueStreamToken, withCapacity },
+  { transcribeAudio, issueRelayTicket, issueStreamToken, polishTranscript, withCapacity },
 ) {
   app.post('/api/transcribe/token', async (req, res) => {
     try {
       await req.reserveAiBudget?.()
       const result = await withCapacity('transcribe', () =>
-        issueStreamToken({ language: req.body?.language }),
+        issueRelayTicket
+          ? issueRelayTicket({
+              userId: req.userId,
+              language: req.body?.language,
+              encoding: req.body?.encoding,
+              sampleRate: req.body?.sample_rate,
+              channels: req.body?.channels,
+              keyterms: req.body?.keyterms,
+              req,
+            })
+          : issueStreamToken({ language: req.body?.language }),
       )
       return res.json(result)
     } catch (error) {
@@ -46,6 +56,30 @@ export function registerTranscribeRoute(
         error,
         'Could not start live voice stream. Please try again.',
       )
+    }
+  })
+
+  app.post('/api/transcribe/polish', async (req, res) => {
+    try {
+      const rawText = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 2000) : ''
+      if (!rawText) {
+        return res.json({ text: '', polished: false })
+      }
+      if (rawText.split(/\s+/).filter(Boolean).length < 2 || typeof polishTranscript !== 'function') {
+        return res.json({ text: rawText, polished: false })
+      }
+
+      await req.reserveAiBudget?.()
+      const result = await withCapacity('transcribe-polish', () =>
+        polishTranscript({
+          text: rawText,
+          context: req.body?.context && typeof req.body.context === 'object' ? req.body.context : {},
+        }),
+      )
+      return res.json(result)
+    } catch {
+      const fallback = typeof req.body?.text === 'string' ? req.body.text.trim().slice(0, 2000) : ''
+      return res.json({ text: fallback, polished: false })
     }
   })
 

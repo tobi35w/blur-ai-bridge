@@ -29,6 +29,8 @@ import { registerTranscribeRoute } from "./routes/transcribeRoute.js";
 import { loadRoleplayCatalog, roleplayConfig } from "./lib/roleplay.js";
 import { createModelProvider } from "./lib/modelProvider.js";
 import { createTranscriptionProvider } from "./lib/transcriptionProvider.js";
+import { createTranscribeRelay } from "./lib/transcribeRelay.js";
+import { createTranscriptPolisher } from "./lib/transcriptPolish.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,7 +51,8 @@ app.disable("x-powered-by");
 if (process.env.BRIDGE_TRUST_PROXY === "1") {
   app.set("trust proxy", 1);
 }
-app.use(cors(createCorsOptions(process.env)));
+const corsOptions = createCorsOptions(process.env);
+app.use(cors(corsOptions));
 app.use(securityHeadersMiddleware);
 app.use(
   express.json({
@@ -104,6 +107,11 @@ const DEFAULT_CHAT_OPTIONS = {
 };
 const modelProvider = createModelProvider({ defaultOptions: DEFAULT_CHAT_OPTIONS });
 const transcriptionProvider = createTranscriptionProvider();
+const transcribeRelay = createTranscribeRelay({ corsOptions });
+const transcriptPolisher = createTranscriptPolisher({
+  complete: modelProvider.complete,
+  model: modelProvider.chatModel,
+});
 const {
   hasSupabaseConfig,
   hasSupabaseAdminConfig,
@@ -296,7 +304,9 @@ app.post('/achievements/sync', async (req, res) => {
 registerJudgeRoute(app, { callJudgeLLM, sessions });
 registerTranscribeRoute(app, {
   transcribeAudio: transcriptionProvider.transcribe,
+  issueRelayTicket: transcribeRelay.issueRelayTicket,
   issueStreamToken: transcriptionProvider.issueStreamToken,
+  polishTranscript: transcriptPolisher.polish,
   withCapacity: withLlmCapacity,
 });
 registerFeedbackRoutes(app, { dependencies: aiDependencies, getUserIdFromRequest, supabaseAdminRest, sessions, training });
@@ -312,7 +322,9 @@ Sentry.setupExpressErrorHandler(app);
 const server = app.listen(PORT, "0.0.0.0", () => {
   console.log(`Blur AI bridge running on http://0.0.0.0:${PORT}`);
 });
+transcribeRelay.attachToServer(server);
 const shutdown = async () => {
+  transcribeRelay.close();
   server.close();
   await modelProvider.close();
 }
